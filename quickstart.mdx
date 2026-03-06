@@ -1,80 +1,250 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get up and running with your first Blackjack game in under 5 minutes"
 ---
 
-## Get started in three steps
+## Get Started in 5 Minutes
 
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This quickstart guide will walk you through creating your first Blackjack game, playing moves, and checking the results. By the end, you'll have a complete understanding of the game flow.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+Before you begin, make sure you have the API running. See the [Installation](/installation) guide if you haven't set it up yet.
+</Note>
+
+## Step 1: Start the API
+
+If you're using Docker Compose (recommended):
+
+```bash
+docker compose up -d
+```
+
+The API will be available at `http://localhost:8080`.
+
+Verify it's running by accessing the Swagger UI:
+
+```
+http://localhost:8080/swagger-ui.html
+```
+
+## Step 2: Create a New Game
+
+Create your first Blackjack game by sending a POST request to `/game/new`:
+
+```bash
+curl -X POST http://localhost:8080/game/new \
+  -H "Content-Type: application/json" \
+  -d '{"playerName": "Alice"}'
+```
+
+**Response:**
+
+```json
+{
+  "gameId": "507f1f77bcf86cd799439011",
+  "playerId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "status": "IN_PROGRESS"
+}
+```
+
+<Info>
+Save the `gameId` - you'll need it for all subsequent requests. The `playerId` is also created if this is your first game.
+</Info>
+
+## Step 3: Check Your Initial Hand
+
+Retrieve the game state to see your cards and the dealer's visible card:
+
+```bash
+curl http://localhost:8080/game/507f1f77bcf86cd799439011
+```
+
+**Response:**
+
+```json
+{
+  "gameId": "507f1f77bcf86cd799439011",
+  "playerId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "status": "IN_PROGRESS",
+  "playerCards": [
+    {"rank": "KING", "suit": "HEARTS"},
+    {"rank": "SEVEN", "suit": "DIAMONDS"}
+  ],
+  "playerScore": 17,
+  "dealerCards": [
+    {"rank": "NINE", "suit": "CLUBS"}
+  ],
+  "dealerScore": 9
+}
+```
+
+<Note>
+During active gameplay (`IN_PROGRESS`), only one of the dealer's cards is visible. The dealer's second card and full score remain hidden until the game ends.
+</Note>
+
+## Step 4: Play Your Move
+
+Based on your hand, decide whether to **HIT** (draw another card) or **STAND** (end your turn).
+
+### Option A: HIT (Draw Another Card)
+
+```bash
+curl -X POST http://localhost:8080/game/507f1f77bcf86cd799439011/play \
+  -H "Content-Type: application/json" \
+  -d '{"action": "HIT"}'
+```
+
+**Response if you don't bust:**
+
+```json
+{
+  "gameId": "507f1f77bcf86cd799439011",
+  "status": "IN_PROGRESS",
+  "playerCards": [
+    {"rank": "KING", "suit": "HEARTS"},
+    {"rank": "SEVEN", "suit": "DIAMONDS"},
+    {"rank": "THREE", "suit": "SPADES"}
+  ],
+  "playerScore": 20,
+  "dealerCards": [
+    {"rank": "NINE", "suit": "CLUBS"}
+  ],
+  "dealerScore": 9
+}
+```
+
+You can continue to HIT as long as your score is under 21 and the game status is `IN_PROGRESS`.
+
+<Warning>
+If you HIT and your score exceeds 21, you bust and lose immediately. The game status changes to `PLAYER_BUST`.
+</Warning>
+
+### Option B: STAND (End Your Turn)
+
+When you're satisfied with your hand, STAND to let the dealer play:
+
+```bash
+curl -X POST http://localhost:8080/game/507f1f77bcf86cd799439011/play \
+  -H "Content-Type: application/json" \
+  -d '{"action": "STAND"}'
+```
+
+**Response after STAND:**
+
+```json
+{
+  "gameId": "507f1f77bcf86cd799439011",
+  "status": "PLAYER_WINS",
+  "playerCards": [
+    {"rank": "KING", "suit": "HEARTS"},
+    {"rank": "SEVEN", "suit": "DIAMONDS"},
+    {"rank": "THREE", "suit": "SPADES"}
+  ],
+  "playerScore": 20,
+  "dealerCards": [
+    {"rank": "NINE", "suit": "CLUBS"},
+    {"rank": "SEVEN", "suit": "HEARTS"},
+    {"rank": "FIVE", "suit": "DIAMONDS"}
+  ],
+  "dealerScore": 21
+}
+```
+
+After you STAND:
+1. The dealer reveals their hidden card
+2. The dealer automatically plays (hits until 17 or higher)
+3. The game determines the winner
+
+## Step 5: Check the Rankings
+
+View the leaderboard to see all player rankings:
+
+```bash
+curl http://localhost:8080/ranking
+```
+
+**Response:**
+
+```json
+[
+  {
+    "position": 1,
+    "playerId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Alice",
+    "wins": 1,
+    "losses": 0,
+    "score": 1
+  }
+]
+```
+
+The ranking is sorted by score (wins - losses) in descending order.
+
+## Game Outcomes
+
+After the game ends, the status will be one of:
+
+| Status | Description |
+|--------|-------------|
+| `PLAYER_WINS` | Your score is higher than the dealer's without busting |
+| `DEALER_WINS` | The dealer's score is higher, or you busted |
+| `PUSH` | Both you and the dealer have the same score (tie) |
+| `BLACKJACK_PLAYER` | You got 21 with exactly 2 cards (natural blackjack) |
+| `BLACKJACK_DEALER` | The dealer got 21 with exactly 2 cards |
+
+<Tip>
+Natural blackjacks (21 with 2 cards) are detected immediately when the game is created. The game ends automatically if either player or dealer has a natural blackjack.
+</Tip>
+
+## Next Steps
+
+Now that you've played your first game, explore more features:
+
+<CardGroup cols={2}>
+  <Card title="Game Operations" icon="gamepad" href="/game/creating-games">
+    Learn about all game operations and advanced gameplay
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore all available endpoints and data models
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture/overview">
+    Understand the hexagonal architecture and reactive patterns
+  </Card>
+  <Card title="Deploy to Production" icon="rocket" href="/deployment/docker">
+    Deploy your own instance using Docker
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Connection refused error">
+    Make sure the API is running:
+    ```bash
+    docker compose ps
+    ```
+    
+    Check the logs:
+    ```bash
+    docker compose logs api
+    ```
+  </Accordion>
+
+  <Accordion title="Game not found (404)">
+    Verify you're using the correct `gameId` from the create game response. Game IDs are case-sensitive.
+  </Accordion>
+
+  <Accordion title="Invalid move (409)">
+    This error occurs when you try to play a move on a game that has already ended. Create a new game to continue playing.
+  </Accordion>
+
+  <Accordion title="Validation error (400)">
+    Check your request body:
+    - Player name must not be blank and max 30 characters
+    - Action must be either "HIT" or "STAND" (case-sensitive)
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+For interactive API exploration, use the Swagger UI at `http://localhost:8080/swagger-ui.html` where you can test all endpoints directly in your browser.
 </Note>

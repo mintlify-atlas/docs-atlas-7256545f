@@ -1,0 +1,506 @@
+---
+title: Hexagonal Architecture
+description: Understanding the Ports and Adapters pattern in the Blackjack API
+---
+
+## What is Hexagonal Architecture?
+
+**Hexagonal Architecture** (also known as **Ports and Adapters**) is an architectural pattern that aims to create loosely coupled application components that can be easily connected to their software environment by means of ports and adapters.
+
+### Core Concept
+
+The application core (domain + application layers) is isolated from external concerns through:
+- **Ports**: Interfaces that define how the application interacts with the outside world
+- **Adapters**: Concrete implementations that connect ports to specific technologies
+
+```mermaid
+graph LR
+    subgraph Outside
+        REST[REST Client]
+        MONGO[(MongoDB)]
+        MYSQL[(MySQL)]
+    end
+    
+    subgraph Adapters
+        CTRL[GameController]
+        MGADP[MongoAdapter]
+        MYSQLADP[MySQLAdapter]
+    end
+    
+    subgraph Core["Application Core"]
+        UC[Use Cases]
+        subgraph Domain
+            MODEL[Domain Models]
+            GAMEPORT[GameRepositoryPort]
+            PLAYERPORT[PlayerRepositoryPort]
+        end
+    end
+    
+    REST --> CTRL
+    CTRL --> UC
+    UC --> GAMEPORT
+    UC --> PLAYERPORT
+    GAMEPORT -.implements.- MGADP
+    PLAYERPORT -.implements.- MYSQLADP
+    MGADP --> MONGO
+    MYSQLADP --> MYSQL
+```
+
+## Ports in the Blackjack API
+
+Ports are **interfaces defined in the domain layer** that specify what the application needs from the outside world, without knowing the implementation details.
+
+### GameRepositoryPort
+
+Defines persistence operations for games.
+
+**Location**: `domain/port/GameRepositoryPort.java:1-11`
+
+```java
+package cat.itacademy.s05.t01.blackjack_api.domain.port;
+
+import cat.itacademy.s05.t01.blackjack_api.domain.model.Game;
+import cat.itacademy.s05.t01.blackjack_api.domain.model.GameId;
+import reactor.core.publisher.Mono;
+
+public interface GameRepositoryPort {
+    Mono<Game> save(Game game);
+    Mono<Game> findById(GameId id);
+    Mono<Void> deleteById(GameId id);
+}
+```
+
+<Tip>
+Notice the port:
+- Lives in the **domain layer** (not infrastructure)
+- Works with **domain models** (`Game`, `GameId`)
+- Returns **reactive types** (`Mono<T>`)
+- Has **no implementation details** about MongoDB
+</Tip>
+
+### PlayerRepositoryPort
+
+Defines persistence and query operations for players.
+
+**Location**: `domain/port/PlayerRepositoryPort.java:1-15`
+
+```java
+package cat.itacademy.s05.t01.blackjack_api.domain.port;
+
+import cat.itacademy.s05.t01.blackjack_api.domain.model.Player;
+import cat.itacademy.s05.t01.blackjack_api.domain.model.PlayerId;
+import cat.itacademy.s05.t01.blackjack_api.domain.model.PlayerName;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+public interface PlayerRepositoryPort {
+    Mono<Player> save(Player player);
+    Mono<Player> findById(PlayerId id);
+    Mono<Player> findOrCreateByName(PlayerName name);
+    Flux<Player> findRanking();
+}
+```
+
+<Note>
+The `findOrCreateByName()` method encapsulates a common business operation as a port method, allowing adapters to optimize the implementation.
+</Note>
+
+## Adapters in the Blackjack API
+
+Adapters are **concrete implementations** in the infrastructure layer that connect ports to specific technologies.
+
+### MongoDB Game Repository Adapter
+
+Implements `GameRepositoryPort` using MongoDB as the persistence mechanism.
+
+**Location**: `infrastructure/persistence/mongo/MongoGameRepositoryAdapter.java:1-36`
+
+```java
+package cat.itacademy.s05.t01.blackjack_api.infrastructure.persistence.mongo;
+
+import cat.itacademy.s05.t01.blackjack_api.domain.exception.GameNotFoundException;
+import cat.itacademy.s05.t01.blackjack_api.domain.model.*;
+import cat.itacademy.s05.t01.blackjack_api.domain.port.GameRepositoryPort;
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
+
+@Component
+public class MongoGameRepositoryAdapter implements GameRepositoryPort {
+
+    private final SpringDataMongoGameRepository repo;
+
+    public MongoGameRepositoryAdapter(SpringDataMongoGameRepository repo) {
+        this.repo = repo;
+    }
+
+    @Override
+    public Mono<Game> save(Game game) {
+        MongoGameDocument doc = MongoGameMapper.toDocument(game);
+        return repo.save(doc).thenReturn(game);
+    }
+
+    @Override
+    public Mono<Game> findById(GameId id) {
+        return repo.findById(id.value())
+                .map(MongoGameMapper::toDomain);
+    }
+
+    @Override
+    public Mono<Void> deleteById(GameId id) {
+        return repo.findById(id.value())
+                .switchIfEmpty(Mono.error(new GameNotFoundException(id.value())))
+                .flatMap(doc -> repo.deleteById(id.value()));
+    }
+}
+```
+
+#### Key Adapter Responsibilities
+
+<Steps>
+  <Step title="Implement Port Interface">
+    The adapter implements `GameRepositoryPort` defined in the domain layer.
+  </Step>
+  
+  <Step title="Translate Models">
+    Converts between domain models (`Game`) and database documents (`MongoGameDocument`) using a mapper.
+  </Step>
+  
+  <Step title="Handle Technology Details">
+    Uses Spring Data MongoDB's `ReactiveMongoRepository` internally.
+  </Step>
+  
+  <Step title="Maintain Reactive Contract">
+    Returns `Mono<T>` to preserve reactive behavior.
+  </Step>
+</Steps>
+
+### MySQL Player Repository Adapter
+
+Implements `PlayerRepositoryPort` using MySQL with R2DBC for reactive access.
+
+**Location**: `infrastructure/persistence/mysql/MySqlPlayerRepositoryAdapter.java:1-64`
+
+```java
+package cat.itacademy.s05.t01.blackjack_api.infrastructure.persistence.mysql;
+
+import cat.itacademy.s05.t01.blackjack_api.domain.model.Player;
+import cat.itacademy.s05.t01.blackjack_api.domain.model.PlayerId;
+import cat.itacademy.s05.t01.blackjack_api.domain.model.PlayerName;
+import cat.itacademy.s05.t01.blackjack_api.domain.port.PlayerRepositoryPort;
+import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+@Component
+public class MySqlPlayerRepositoryAdapter implements PlayerRepositoryPort {
+
+    private final SpringDataR2dbcPlayerRepository repo;
+
+    public MySqlPlayerRepositoryAdapter(SpringDataR2dbcPlayerRepository repo) {
+        this.repo = repo;
+    }
+
+    @Override
+    public Mono<Player> save(Player player) {
+        return repo.findByExternalId(player.id().value())
+                .defaultIfEmpty(new PlayerRow(
+                        null,
+                        player.id().value(),
+                        player.name().value(),
+                        player.wins(),
+                        player.losses()
+                ))
+                .flatMap(existing -> {
+                    existing.setName(player.name().value());
+                    existing.setWins(player.wins());
+                    existing.setLosses(player.losses());
+                    return repo.save(existing).map(this::toDomain);
+                });
+    }
+
+    @Override
+    public Mono<Player> findById(PlayerId id) {
+        return repo.findByExternalId(id.value())
+                .map(this::toDomain);
+    }
+
+    @Override
+    public Mono<Player> findOrCreateByName(PlayerName name) {
+        return repo.findByName(name.value())
+                .map(this::toDomain)
+                .switchIfEmpty(Mono.defer(() -> save(Player.newPlayer(name))));
+    }
+
+    @Override
+    public Flux<Player> findRanking() {
+        return repo.findRanking().map(this::toDomain);
+    }
+
+    private Player toDomain(PlayerRow row) {
+        return new Player(
+                new PlayerId(row.getExternalId()),
+                new PlayerName(row.getName()),
+                row.getWins(),
+                row.getLosses()
+        );
+    }
+}
+```
+
+<Warning>
+The adapter handles the impedance mismatch between:
+- **Domain model**: Immutable `Player` with value objects
+- **Database model**: Mutable `PlayerRow` JPA entity with primitive types
+</Warning>
+
+### Web Controller Adapter
+
+Controllers act as **driving adapters** that receive input from the outside world and invoke use cases.
+
+**Location**: `infrastructure/web/controller/GameController.java:43-47`
+
+```java
+@PostMapping("/new")
+@ResponseStatus(HttpStatus.CREATED)
+public Mono<CreateGameResult> create(@Valid @RequestBody CreateGameRequest request) {
+    return createNewGame.execute(new CreateGameCommand(request.playerName()));
+}
+```
+
+The controller:
+1. Receives HTTP request (infrastructure concern)
+2. Validates and converts to application `CreateGameCommand`
+3. Delegates to `CreateNewGameUseCase`
+4. Returns reactive `Mono<CreateGameResult>`
+
+## Dependency Inversion
+
+The key benefit of hexagonal architecture is **dependency inversion**:
+
+```mermaid
+graph LR
+    subgraph Traditional
+        TRAD_UC[Use Case] --> TRAD_REPO[Concrete Repository]
+        TRAD_REPO --> TRAD_DB[(Database)]
+    end
+    
+    subgraph Hexagonal
+        HEX_UC[Use Case] --> PORT[Port Interface]
+        PORT -.implemented by.- ADAPTER[Adapter]
+        ADAPTER --> HEX_DB[(Database)]
+    end
+    
+    style PORT fill:#f9f
+    style ADAPTER fill:#bbf
+```
+
+### Before (Traditional)
+```java
+public class CreateGameUseCase {
+    private final MongoGameRepository repo; // Direct dependency on infrastructure!
+    
+    public CreateGameUseCase(MongoGameRepository repo) {
+        this.repo = repo;
+    }
+}
+```
+
+### After (Hexagonal)
+```java
+public class CreateNewGameUseCase {
+    private final GameRepositoryPort gameRepo; // Depends on abstraction!
+    
+    public CreateNewGameUseCase(GameRepositoryPort gameRepo) {
+        this.gameRepo = gameRepo;
+    }
+}
+```
+
+<Check>
+The use case depends on the **port interface** (abstraction), not the concrete adapter implementation.
+</Check>
+
+## Benefits
+
+<CardGroup cols={2}>
+  <Card title="Technology Independence" icon="plug-circle-xmark">
+    Switch from MongoDB to PostgreSQL without changing use cases or domain logic.
+  </Card>
+  
+  <Card title="Testability" icon="vial">
+    Mock ports easily in tests without needing real databases or HTTP servers.
+  </Card>
+  
+  <Card title="Parallel Development" icon="users">
+    Teams can work on adapters and core logic independently.
+  </Card>
+  
+  <Card title="Clear Boundaries" icon="border-all">
+    Explicit contracts between layers prevent coupling.
+  </Card>
+</CardGroup>
+
+## Testing Example
+
+With ports, testing becomes straightforward:
+
+```java
+public class CreateNewGameUseCaseTest {
+    @Test
+    void shouldCreateGameForNewPlayer() {
+        // Mock the port, not the adapter!
+        GameRepositoryPort mockGameRepo = mock(GameRepositoryPort.class);
+        PlayerRepositoryPort mockPlayerRepo = mock(PlayerRepositoryPort.class);
+        
+        CreateNewGameUseCase useCase = new CreateNewGameUseCase(
+            mockPlayerRepo, 
+            mockGameRepo
+        );
+        
+        // Test business logic without MongoDB or MySQL
+        when(mockPlayerRepo.findOrCreateByName(any()))
+            .thenReturn(Mono.just(testPlayer));
+        when(mockGameRepo.save(any()))
+            .thenReturn(Mono.just(testGame));
+            
+        StepVerifier.create(useCase.execute(command))
+            .assertNext(result -> {
+                assertNotNull(result.gameId());
+                assertEquals("IN_PROGRESS", result.status());
+            })
+            .verifyComplete();
+    }
+}
+```
+
+## Adapter Configuration
+
+Adapters are wired together using Spring configuration:
+
+**Location**: `infrastructure/config/UseCaseConfig.java`
+
+```java
+@Configuration
+public class UseCaseConfig {
+    
+    @Bean
+    public CreateNewGameUseCase createNewGameUseCase(
+            PlayerRepositoryPort playerRepo,
+            GameRepositoryPort gameRepo) {
+        return new CreateNewGameUseCase(playerRepo, gameRepo);
+    }
+    
+    // Spring auto-detects @Component adapters:
+    // - MongoGameRepositoryAdapter implements GameRepositoryPort
+    // - MySqlPlayerRepositoryAdapter implements PlayerRepositoryPort
+}
+```
+
+<Info>
+Spring's dependency injection wires the correct adapter implementations to the use cases at runtime, but the **application core remains unaware** of which adapters are being used.
+</Info>
+
+## Port Types
+
+### Driven Ports (Secondary)
+
+**Driven by the application** to perform operations.
+
+- `GameRepositoryPort` - Database operations
+- `PlayerRepositoryPort` - Database operations
+
+### Driving Ports (Primary)
+
+**Drive the application** by invoking use cases.
+
+- REST Controllers - HTTP requests
+- Message Listeners - Events (if implemented)
+- CLI - Command line (if implemented)
+
+```mermaid
+graph TB
+    subgraph Driving Adapters
+        REST[REST Controller]
+        CLI[CLI]
+    end
+    
+    subgraph Application Core
+        UC[Use Cases]
+    end
+    
+    subgraph Driven Adapters
+        DB[Database Adapter]
+        EXT[External API Adapter]
+    end
+    
+    REST -->|drives| UC
+    CLI -->|drives| UC
+    UC -->|uses| DB
+    UC -->|uses| EXT
+```
+
+## Real-World Flow
+
+Let's trace a complete request through the hexagonal architecture:
+
+**POST /game/new** with `{"playerName": "Alice"}`
+
+<Steps>
+  <Step title="Web Request (Driving Adapter)">
+    `GameController.create()` receives HTTP request
+  </Step>
+  
+  <Step title="Convert to Domain Concept">
+    Controller creates `CreateGameCommand("Alice")`
+  </Step>
+  
+  <Step title="Invoke Use Case">
+    `CreateNewGameUseCase.execute(command)` is called
+  </Step>
+  
+  <Step title="Use Case Logic">
+    Use case calls `playerRepo.findOrCreateByName(name)` through **port interface**
+  </Step>
+  
+  <Step title="Driven Adapter: Player">
+    `MySqlPlayerRepositoryAdapter` queries MySQL via R2DBC
+  </Step>
+  
+  <Step title="Domain Logic">
+    `Game.newGame(playerId)` creates new game with blackjack rules
+  </Step>
+  
+  <Step title="Driven Adapter: Game">
+    `MongoGameRepositoryAdapter` saves to MongoDB
+  </Step>
+  
+  <Step title="Return Result">
+    `CreateGameResult` flows back through layers to HTTP response
+  </Step>
+</Steps>
+
+<Check>
+At no point does the **domain or application layer** know about MongoDB, MySQL, or HTTP. All coupling is through ports!
+</Check>
+
+## Summary
+
+| Concept | Location | Responsibility |
+|---------|----------|---------------|
+| **Port** | `domain/port/` | Define contracts (interfaces) |
+| **Driven Adapter** | `infrastructure/persistence/` | Implement ports with real tech |
+| **Driving Adapter** | `infrastructure/web/controller/` | Invoke use cases from outside |
+| **Use Case** | `application/usecase/` | Orchestrate domain via ports |
+| **Domain** | `domain/model/` | Business logic (no dependencies) |
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Domain-Driven Design" href="/architecture/domain-driven-design" icon="diagram-project">
+    Explore domain models and DDD patterns
+  </Card>
+  
+  <Card title="Reactive Programming" href="/architecture/reactive-programming" icon="bolt">
+    Learn about reactive patterns with Mono and Flux
+  </Card>
+</CardGroup>

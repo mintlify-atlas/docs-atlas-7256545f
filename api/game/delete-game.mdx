@@ -1,0 +1,70 @@
+---
+title: 'Delete Game'
+api: 'DELETE /game/{id}/delete'
+description: 'Delete an existing Blackjack game'
+---
+
+## Request
+
+Deletes an existing Blackjack game by its unique identifier. This operation is irreversible.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier of the game to delete
+</ParamField>
+
+### cURL Example
+
+```bash
+curl -X DELETE http://localhost:8080/game/550e8400-e29b-41d4-a716-446655440000/delete
+```
+
+## Response
+
+This endpoint returns no content on successful deletion.
+
+## Status Codes
+
+<ResponseField name="204" type="No Content">
+  Game successfully deleted
+</ResponseField>
+
+<ResponseField name="404" type="Not Found">
+  Game with the specified ID does not exist
+</ResponseField>
+
+## Example Scenarios
+
+### Success
+
+**Request:**
+```bash
+DELETE /game/a1b2c3d4-e5f6-7890-abcd-ef1234567890/delete
+```
+
+**Response (204):**
+```
+(No content)
+```
+
+### Game Not Found
+
+**Request:**
+```bash
+DELETE /game/invalid-game-id/delete
+```
+
+**Response (404):**
+```json
+{
+  "message": "Game not found"
+}
+```
+
+## Notes
+
+- Deleting a game removes all associated game data
+- This operation cannot be undone
+- Player ranking statistics are not affected by game deletion
+- It is recommended to delete games only when they are no longer needed or for testing purposes

@@ -1,0 +1,234 @@
+---
+title: "Changing Player Names"
+description: "How to update a player's display name using the PUT /player/{playerId} endpoint"
+---
+
+## Endpoint
+
+<api-endpoint method="PUT" path="/player/{playerId}" />
+
+Changes the name of an existing player. The new name must be valid and follow validation constraints.
+
+## Path Parameters
+
+<ParamField path="playerId" type="string" required>
+  The unique identifier (UUID) of the player whose name you want to change
+</ParamField>
+
+## Request Body
+
+<ParamField body="newName" type="string" required>
+  The new name for the player. Must be between 1-30 characters (after trimming whitespace) and not blank.
+</ParamField>
+
+## Validation Rules
+
+The player name must satisfy the following constraints:
+
+<AccordionGroup>
+  <Accordion title="Not Blank" icon="ban">
+    The name cannot be empty or consist only of whitespace. Leading and trailing whitespace is automatically trimmed.
+    
+    ```java PlayerName.java
+    if (v.isEmpty()) throw new IllegalArgumentException("PlayerName cannot be blank");
+    ```
+  </Accordion>
+
+  <Accordion title="Maximum Length: 30 characters" icon="ruler">
+    After trimming whitespace, the name must not exceed 30 characters.
+    
+    ```java PlayerName.java
+    if (v.length() > 30) throw new IllegalArgumentException("PlayerName too long (max 30)");
+    ```
+  </Accordion>
+
+  <Accordion title="Automatic Trimming" icon="scissors">
+    Leading and trailing whitespace is automatically removed from the name.
+    
+    ```java PlayerName.java
+    String v = value.trim();
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Response
+
+<ResponseField name="playerId" type="string">
+  The unique identifier of the player
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The player's new name (after trimming)
+</ResponseField>
+
+<ResponseField name="wins" type="int">
+  Number of games won by the player
+</ResponseField>
+
+<ResponseField name="losses" type="int">
+  Number of games lost by the player
+</ResponseField>
+
+## Examples
+
+### Successful Name Change
+
+<CodeGroup>
+```bash cURL
+curl -X PUT http://localhost:8080/player/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Content-Type: application/json" \
+  -d '{"newName": "Alice Supreme"}'
+```
+
+```json Response (200 OK)
+{
+  "playerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Alice Supreme",
+  "wins": 5,
+  "losses": 3
+}
+```
+</CodeGroup>
+
+### Trimming Whitespace
+
+<CodeGroup>
+```bash cURL
+curl -X PUT http://localhost:8080/player/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Content-Type: application/json" \
+  -d '{"newName": "  Bob  "}'
+```
+
+```json Response (200 OK)
+{
+  "playerId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "name": "Bob",
+  "wins": 2,
+  "losses": 1
+}
+```
+</CodeGroup>
+
+## Error Responses
+
+### 400 Bad Request - Blank Name
+
+<CodeGroup>
+```bash cURL
+curl -X PUT http://localhost:8080/player/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Content-Type: application/json" \
+  -d '{"newName": "   "}'
+```
+
+```json Response (400)
+{
+  "error": "Invalid player name",
+  "message": "PlayerName cannot be blank"
+}
+```
+</CodeGroup>
+
+### 400 Bad Request - Name Too Long
+
+<CodeGroup>
+```bash cURL
+curl -X PUT http://localhost:8080/player/7c9e6679-7425-40de-944b-e07fc1f90ae7 \
+  -H "Content-Type: application/json" \
+  -d '{"newName": "This name is definitely way too long for a player"}'
+```
+
+```json Response (400)
+{
+  "error": "Invalid player name",
+  "message": "PlayerName too long (max 30)"
+}
+```
+</CodeGroup>
+
+### 404 Not Found - Player Doesn't Exist
+
+<CodeGroup>
+```bash cURL
+curl -X PUT http://localhost:8080/player/00000000-0000-0000-0000-000000000000 \
+  -H "Content-Type: application/json" \
+  -d '{"newName": "Alice"}'
+```
+
+```json Response (404)
+{
+  "error": "Player not found",
+  "message": "Player with id 00000000-0000-0000-0000-000000000000 not found"
+}
+```
+</CodeGroup>
+
+## Implementation Details
+
+The endpoint follows a clean architecture pattern with domain-driven design:
+
+<Steps>
+  <Step title="Validate Request">
+    The request is validated at the controller level using Jakarta Bean Validation annotations:
+    
+    ```java ChangePlayerNameRequest.java
+    public record ChangePlayerNameRequest(
+        @NotBlank(message = "Player name must not be blank") 
+        @Size(max = 30, message = "Player name length must be <= 30") 
+        String newName
+    ) {}
+    ```
+  </Step>
+
+  <Step title="Create Domain Object">
+    The use case creates a `PlayerName` value object, which performs domain-level validation:
+    
+    ```java ChangePlayerNameUseCase.java
+    try {
+        newName = new PlayerName(cmd.newName());
+    } catch (IllegalArgumentException e) {
+        return Mono.error(new InvalidPlayerNameException(e.getMessage()));
+    }
+    ```
+  </Step>
+
+  <Step title="Retrieve Player">
+    The player is retrieved from the repository:
+    
+    ```java
+    return playerRepo.findById(pId)
+        .switchIfEmpty(Mono.error(new PlayerNotFoundException(cmd.playerId())))
+    ```
+  </Step>
+
+  <Step title="Apply Rename">
+    The immutable `rename()` method returns a new player instance:
+    
+    ```java
+    .map(player -> player.rename(newName))
+    ```
+  </Step>
+
+  <Step title="Persist and Return">
+    The updated player is saved and returned as a DTO:
+    
+    ```java
+    .flatMap(playerRepo::save)
+    .map(this::toResult);
+    ```
+  </Step>
+</Steps>
+
+<Info>
+  The Player aggregate is immutable, so the `rename()` method returns a new Player instance rather than modifying the existing one.
+</Info>
+
+## Related Endpoints
+
+<CardGroup cols={2}>
+  <Card title="Player Overview" icon="user" href="/player/player-overview">
+    Learn about the Player aggregate
+  </Card>
+  <Card title="View Rankings" icon="trophy" href="/player/rankings">
+    See all players ranked by score
+  </Card>
+</CardGroup>

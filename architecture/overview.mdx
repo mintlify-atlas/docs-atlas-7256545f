@@ -1,0 +1,270 @@
+---
+title: Architecture Overview
+description: Comprehensive overview of the Blackjack API architecture, layers, and component interactions
+---
+
+## Architecture Overview
+
+The Blackjack API is built using a **layered architecture** that combines Hexagonal Architecture (Ports and Adapters), Domain-Driven Design (DDD), and Reactive Programming principles with Spring WebFlux.
+
+## Architectural Layers
+
+The application is organized into three primary layers:
+
+```mermaid
+graph TB
+    subgraph Infrastructure[Infrastructure Layer]
+        WEB[Web Controllers]
+        MONGO[MongoDB Adapter]
+        MYSQL[MySQL Adapter]
+    end
+    
+    subgraph Application[Application Layer]
+        UC[Use Cases]
+        DTO[DTOs & Mappers]
+    end
+    
+    subgraph Domain[Domain Layer]
+        MODEL[Domain Models]
+        PORT[Ports]
+        SERVICE[Domain Services]
+    end
+    
+    WEB --> UC
+    UC --> PORT
+    PORT -.implemented by.-> MONGO
+    PORT -.implemented by.-> MYSQL
+    UC --> MODEL
+    MONGO --> MODEL
+    MYSQL --> MODEL
+```
+
+### 1. Domain Layer
+
+The **core** of the application containing business logic and rules.
+
+**Package**: `cat.itacademy.s05.t01.blackjack_api.domain`
+
+<CardGroup cols={2}>
+  <Card title="Domain Models" icon="cube">
+    Core entities and value objects:
+    - `Game` (Aggregate Root)
+    - `Player` (Aggregate Root)
+    - `Card`, `Hand`, `Deck`
+    - Value Objects: `GameId`, `PlayerId`, `PlayerName`
+  </Card>
+  
+  <Card title="Ports" icon="plug">
+    Interfaces defining dependencies:
+    - `GameRepositoryPort`
+    - `PlayerRepositoryPort`
+  </Card>
+</CardGroup>
+
+### 2. Application Layer
+
+Orchestrates use cases and coordinates between domain and infrastructure.
+
+**Package**: `cat.itacademy.s05.t01.blackjack_api.application`
+
+<CardGroup cols={2}>
+  <Card title="Use Cases" icon="gears">
+    Business operations:
+    - `CreateNewGameUseCase`
+    - `PlayMoveUseCase`
+    - `GetGameStateUseCase`
+    - `ChangePlayerNameUseCase`
+    - `ViewRankingUseCase`
+    - `DeleteGameUseCase`
+  </Card>
+  
+  <Card title="DTOs & Mappers" icon="arrows-turn-right">
+    Data transfer objects and mapping logic:
+    - Command objects (input)
+    - Result objects (output)
+    - `GameStateMapper`
+  </Card>
+</CardGroup>
+
+### 3. Infrastructure Layer
+
+Provides concrete implementations for external concerns.
+
+**Package**: `cat.itacademy.s05.t01.blackjack_api.infrastructure`
+
+<CardGroup cols={2}>
+  <Card title="Web Controllers" icon="browser">
+    REST API endpoints:
+    - `GameController`
+    - `PlayerController`
+    - `RankingController`
+  </Card>
+  
+  <Card title="Persistence Adapters" icon="database">
+    Database implementations:
+    - `MongoGameRepositoryAdapter`
+    - `MySqlPlayerRepositoryAdapter`
+  </Card>
+</CardGroup>
+
+## Component Interaction Flow
+
+Here's how components interact for a typical request:
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Controller
+    participant UseCase
+    participant Port
+    participant Adapter
+    participant DB
+    
+    Client->>Controller: HTTP Request
+    Controller->>UseCase: execute(command)
+    UseCase->>Port: findById(id)
+    Port->>Adapter: (implementation)
+    Adapter->>DB: query
+    DB-->>Adapter: reactive result
+    Adapter-->>UseCase: Mono<DomainModel>
+    UseCase->>UseCase: business logic
+    UseCase->>Port: save(model)
+    Port->>Adapter: (implementation)
+    Adapter->>DB: persist
+    DB-->>Adapter: saved
+    Adapter-->>UseCase: Mono<DomainModel>
+    UseCase-->>Controller: Mono<Result>
+    Controller-->>Client: HTTP Response
+```
+
+### Example: Creating a New Game
+
+1. **HTTP Request** arrives at `GameController.create()`
+2. Controller invokes `CreateNewGameUseCase.execute()`
+3. Use case calls `PlayerRepositoryPort.findOrCreateByName()`
+4. `MySqlPlayerRepositoryAdapter` queries the MySQL database reactively
+5. Use case creates domain `Game` object with business logic
+6. Use case calls `GameRepositoryPort.save()`
+7. `MongoGameRepositoryAdapter` persists to MongoDB
+8. Result flows back through layers as `Mono<CreateGameResult>`
+
+## Package Structure
+
+```
+src/main/java/cat/itacademy/s05/t01/blackjack_api/
+├── domain/
+│   ├── model/              # Entities, Value Objects, Aggregates
+│   │   ├── Game.java       # Aggregate Root
+│   │   ├── Player.java     # Aggregate Root
+│   │   ├── Card.java       # Value Object (Record)
+│   │   ├── Hand.java       # Entity
+│   │   ├── GameId.java     # Value Object
+│   │   └── PlayerName.java # Value Object
+│   ├── port/               # Port interfaces
+│   │   ├── GameRepositoryPort.java
+│   │   └── PlayerRepositoryPort.java
+│   └── exception/          # Domain exceptions
+├── application/
+│   ├── usecase/            # Application services
+│   │   ├── CreateNewGameUseCase.java
+│   │   └── PlayMoveUseCase.java
+│   ├── dto/                # Commands and Results
+│   └── mapper/             # Domain to DTO mapping
+└── infrastructure/
+    ├── web/
+    │   └── controller/     # REST controllers
+    ├── persistence/
+    │   ├── mongo/          # MongoDB adapter
+    │   │   ├── MongoGameRepositoryAdapter.java
+    │   │   └── MongoGameDocument.java
+    │   └── mysql/          # MySQL adapter
+    │       ├── MySqlPlayerRepositoryAdapter.java
+    │       └── PlayerRow.java
+    └── config/             # Spring configuration
+```
+
+## Key Design Principles
+
+<AccordionGroup>
+  <Accordion title="Dependency Rule">
+    Dependencies point **inward**. The domain layer has no dependencies on outer layers. Infrastructure depends on domain, not vice versa.
+  </Accordion>
+  
+  <Accordion title="Separation of Concerns">
+    Each layer has a distinct responsibility:
+    - **Domain**: Business logic and rules
+    - **Application**: Use case orchestration
+    - **Infrastructure**: Technical implementation details
+  </Accordion>
+  
+  <Accordion title="Immutability">
+    Domain models are immutable. Operations return new instances rather than modifying state.
+    
+    Example from `domain/model/Game.java:55-63`:
+    ```java
+    public Game hit() {
+        ensureInProgress();
+        var draw = deck.draw();
+        Hand nextPlayer = playerHand.add(draw.card());
+        Game next = new Game(id, playerId, draw.nextDeck(), nextPlayer, dealerHand, status);
+        
+        if(nextPlayer.isBust()) return next.withStatus(GameStatus.PLAYER_BUST).finalizeOutcome();
+        return next;
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Reactive Streams">
+    All repository operations return `Mono<T>` or `Flux<T>` for non-blocking, asynchronous processing.
+  </Accordion>
+</AccordionGroup>
+
+## Technology Stack
+
+| Layer | Technologies |
+|-------|-------------|
+| **Web** | Spring WebFlux, Spring MVC annotations |
+| **Application** | Plain Java, Reactor Core |
+| **Domain** | Pure Java (no framework dependencies) |
+| **Persistence** | Spring Data MongoDB (Reactive), Spring Data R2DBC (MySQL) |
+| **API Documentation** | SpringDoc OpenAPI |
+
+## Benefits of This Architecture
+
+<CardGroup cols={2}>
+  <Card title="Testability" icon="flask">
+    Domain logic can be tested in isolation without frameworks or databases.
+  </Card>
+  
+  <Card title="Flexibility" icon="shuffle">
+    Easy to swap implementations (e.g., switch from MongoDB to another NoSQL database).
+  </Card>
+  
+  <Card title="Maintainability" icon="wrench">
+    Clear boundaries make code easier to understand and modify.
+  </Card>
+  
+  <Card title="Scalability" icon="arrows-up-to-line">
+    Reactive programming enables efficient resource usage and high concurrency.
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Hexagonal Architecture" href="/architecture/hexagonal-architecture" icon="hexagon">
+    Learn about ports and adapters pattern
+  </Card>
+  
+  <Card title="Domain-Driven Design" href="/architecture/domain-driven-design" icon="diagram-project">
+    Explore DDD concepts and implementations
+  </Card>
+  
+  <Card title="Reactive Programming" href="/architecture/reactive-programming" icon="bolt">
+    Understand reactive patterns with Spring WebFlux
+  </Card>
+  
+  <Card title="API Reference" href="/api/overview" icon="book">
+    View API endpoints and usage
+  </Card>
+</CardGroup>

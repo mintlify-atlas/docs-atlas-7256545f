@@ -1,0 +1,96 @@
+---
+title: 'Get Players Ranking'
+api: 'GET /ranking'
+---
+
+Returns the ranking of players ordered by score (and tie-breakers). This endpoint provides a leaderboard view of all players in the system.
+
+## Response
+
+The endpoint returns an array of ranking entries, each containing:
+
+<ResponseField name="position" type="integer">
+  The player's position in the ranking (1 = first place, 2 = second place, etc.)
+</ResponseField>
+
+<ResponseField name="playerId" type="string">
+  The unique identifier of the player
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The player's display name
+</ResponseField>
+
+<ResponseField name="wins" type="integer">
+  The total number of games won by the player
+</ResponseField>
+
+<ResponseField name="losses" type="integer">
+  The total number of games lost by the player
+</ResponseField>
+
+<ResponseField name="score" type="integer">
+  The calculated score for the player, used for ranking purposes
+</ResponseField>
+
+## Ranking Structure
+
+Players are ordered by their score in descending order. The ranking algorithm considers:
+- Primary: Score value (higher is better)
+- Tie-breakers: Applied when players have the same score
+
+The `position` field indicates the player's rank, starting from 1 for the top-ranked player.
+
+## Request Example
+
+```bash
+curl -X GET https://api.example.com/ranking \
+  -H "Content-Type: application/json"
+```
+
+## Response Example
+
+<CodeGroup>
+
+```json 200 - Success
+[
+  {
+    "position": 1,
+    "playerId": "player-001",
+    "name": "AceOfSpades",
+    "wins": 42,
+    "losses": 8,
+    "score": 840
+  },
+  {
+    "position": 2,
+    "playerId": "player-002",
+    "name": "CardShark",
+    "wins": 35,
+    "losses": 12,
+    "score": 700
+  },
+  {
+    "position": 3,
+    "playerId": "player-003",
+    "name": "LuckyPlayer",
+    "wins": 28,
+    "losses": 15,
+    "score": 560
+  },
+  {
+    "position": 4,
+    "playerId": "player-004",
+    "name": "BlackjackBob",
+    "wins": 22,
+    "losses": 18,
+    "score": 440
+  }
+]
+```
+
+```json 200 - Empty Ranking
+[]
+```
+
+</CodeGroup>

@@ -1,0 +1,85 @@
+---
+title: 'Change Player Name'
+api: 'PUT /player/{playerId}'
+---
+
+Changes the name of an existing player. The new name must be valid and follow validation constraints.
+
+## Path Parameters
+
+<ParamField path="playerId" type="string" required>
+  The unique identifier of the player whose name you want to change
+</ParamField>
+
+## Request Body
+
+<ParamField body="newName" type="string" required>
+  The new name for the player. Must not be blank and cannot exceed 30 characters.
+  
+  **Validation:**
+  - Cannot be blank
+  - Maximum length: 30 characters
+</ParamField>
+
+## Response
+
+<ResponseField name="playerId" type="string">
+  The unique identifier of the player
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The updated name of the player
+</ResponseField>
+
+<ResponseField name="wins" type="integer">
+  The total number of games won by the player
+</ResponseField>
+
+<ResponseField name="losses" type="integer">
+  The total number of games lost by the player
+</ResponseField>
+
+## Request Example
+
+```bash
+curl -X PUT https://api.example.com/player/abc123 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "newName": "BlackjackPro"
+  }'
+```
+
+```json
+{
+  "newName": "BlackjackPro"
+}
+```
+
+## Response Example
+
+<CodeGroup>
+
+```json 200 - Success
+{
+  "playerId": "abc123",
+  "name": "BlackjackPro",
+  "wins": 15,
+  "losses": 8
+}
+```
+
+```json 400 - Validation Error
+{
+  "error": "Validation error",
+  "message": "Player name must not be blank"
+}
+```
+
+```json 404 - Player Not Found
+{
+  "error": "Not Found",
+  "message": "Player not found"
+}
+```
+
+</CodeGroup>

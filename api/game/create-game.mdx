@@ -1,0 +1,105 @@
+---
+title: 'Create Game'
+api: 'POST /game/new'
+description: 'Create a new Blackjack game'
+---
+
+## Request
+
+Creates a new Blackjack game for a player. The game starts immediately with cards dealt to both the player and dealer.
+
+### Body Parameters
+
+<ParamField body="playerName" type="string" required>
+  The name of the player. Must not be blank and cannot exceed 30 characters.
+</ParamField>
+
+### Request Example
+
+```json
+{
+  "playerName": "John Doe"
+}
+```
+
+### cURL Example
+
+```bash
+curl -X POST http://localhost:8080/game/new \
+  -H "Content-Type: application/json" \
+  -d '{
+    "playerName": "John Doe"
+  }'
+```
+
+## Response
+
+Returns details of the newly created game.
+
+<ResponseField name="gameId" type="string">
+  Unique identifier for the game
+</ResponseField>
+
+<ResponseField name="playerId" type="string">
+  Unique identifier for the player
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current status of the game (typically `IN_PROGRESS` for a new game)
+</ResponseField>
+
+### Response Example
+
+```json
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "playerId": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "IN_PROGRESS"
+}
+```
+
+## Status Codes
+
+<ResponseField name="201" type="Created">
+  Game successfully created
+</ResponseField>
+
+<ResponseField name="400" type="Bad Request">
+  Validation error - player name is blank or exceeds 30 characters
+</ResponseField>
+
+## Example Scenarios
+
+### Success
+
+**Request:**
+```json
+{
+  "playerName": "Alice"
+}
+```
+
+**Response (201):**
+```json
+{
+  "gameId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "playerId": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+  "status": "IN_PROGRESS"
+}
+```
+
+### Validation Error
+
+**Request:**
+```json
+{
+  "playerName": ""
+}
+```
+
+**Response (400):**
+```json
+{
+  "message": "Player name must not be blank"
+}
+```

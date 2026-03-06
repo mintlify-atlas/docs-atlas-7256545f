@@ -1,0 +1,685 @@
+---
+title: Reactive Programming
+description: Reactive patterns with Spring WebFlux in the Blackjack API
+---
+
+## What is Reactive Programming?
+
+**Reactive Programming** is a programming paradigm focused on **asynchronous data streams** and **non-blocking operations**. The Blackjack API uses Spring WebFlux with Project Reactor to achieve high scalability and efficient resource usage.
+
+## Why Reactive?
+
+<CardGroup cols={2}>
+  <Card title="Non-Blocking I/O" icon="bolt">
+    Threads aren't blocked waiting for database or network operations, enabling high concurrency.
+  </Card>
+  
+  <Card title="Backpressure" icon="gauge">
+    Consumers can signal producers to slow down, preventing overwhelming of downstream components.
+  </Card>
+  
+  <Card title="Resource Efficiency" icon="microchip">
+    Handle thousands of concurrent requests with a small thread pool.
+  </Card>
+  
+  <Card title="Composability" icon="puzzle-piece">
+    Chain and transform asynchronous operations declaratively.
+  </Card>
+</CardGroup>
+
+## Reactive Stack
+
+```mermaid
+graph TB
+    CLIENT[HTTP Client]
+    WEBFLUX[Spring WebFlux]
+    REACTOR[Project Reactor]
+    R2DBC[Spring Data R2DBC]
+    MONGO[Spring Data MongoDB Reactive]
+    MYSQL[(MySQL)]
+    MONGODB[(MongoDB)]
+    
+    CLIENT <--> WEBFLUX
+    WEBFLUX --> REACTOR
+    REACTOR --> R2DBC
+    REACTOR --> MONGO
+    R2DBC <--> MYSQL
+    MONGO <--> MONGODB
+```
+
+| Technology | Purpose |
+|------------|----------|
+| **Spring WebFlux** | Reactive web framework |
+| **Project Reactor** | Reactive streams implementation (Mono, Flux) |
+| **Spring Data R2DBC** | Reactive relational database access (MySQL) |
+| **Spring Data MongoDB Reactive** | Reactive MongoDB access |
+
+## Mono and Flux
+
+Project Reactor provides two main types:
+
+### Mono\<T\>
+
+Represents a stream of **0 or 1 element**.
+
+```java
+Mono<Game> gameStream = gameRepo.findById(gameId);
+// Emits: either one Game or empty (not found)
+```
+
+**Use cases**:
+- Single database record lookup
+- HTTP response with one result
+- Creating/updating a single entity
+
+### Flux\<T\>
+
+Represents a stream of **0 to N elements**.
+
+```java
+Flux<Player> playerStream = playerRepo.findRanking();
+// Emits: multiple Player objects, one by one
+```
+
+**Use cases**:
+- Querying multiple records
+- Streaming large datasets
+- Server-Sent Events (SSE)
+
+## Reactive Repositories
+
+Repositories in the Blackjack API return reactive types.
+
+### GameRepositoryPort (Interface)
+
+**Location**: `domain/port/GameRepositoryPort.java:7-11`
+
+```java
+public interface GameRepositoryPort {
+    Mono<Game> save(Game game);
+    Mono<Game> findById(GameId id);
+    Mono<Void> deleteById(GameId id);
+}
+```
+
+<Tip>
+`Mono<Void>` represents an operation that completes successfully but returns no value (like a DELETE operation).
+</Tip>
+
+### PlayerRepositoryPort (Interface)
+
+**Location**: `domain/port/PlayerRepositoryPort.java:10-15`
+
+```java
+public interface PlayerRepositoryPort {
+    Mono<Player> save(Player player);
+    Mono<Player> findById(PlayerId id);
+    Mono<Player> findOrCreateByName(PlayerName name);
+    Flux<Player> findRanking();  // Multiple players!
+}
+```
+
+<Check>
+`findRanking()` returns `Flux<Player>` because it retrieves **multiple players** ordered by score.
+</Check>
+
+## Reactive MongoDB Adapter
+
+**Location**: `infrastructure/persistence/mongo/MongoGameRepositoryAdapter.java:18-28`
+
+```java
+@Override
+public Mono<Game> save(Game game) {
+    MongoGameDocument doc = MongoGameMapper.toDocument(game);
+    return repo.save(doc).thenReturn(game);
+}
+
+@Override
+public Mono<Game> findById(GameId id) {
+    return repo.findById(id.value())
+            .map(MongoGameMapper::toDomain);
+}
+```
+
+### Spring Data MongoDB Reactive
+
+**Location**: `infrastructure/persistence/mongo/SpringDataMongoGameRepository.java:5-6`
+
+```java
+public interface SpringDataMongoGameRepository 
+        extends ReactiveMongoRepository<MongoGameDocument, String> {
+}
+```
+
+<Info>
+`ReactiveMongoRepository` automatically provides reactive methods like:
+- `Mono<T> save(T entity)`
+- `Mono<T> findById(ID id)`
+- `Flux<T> findAll()`
+- `Mono<Void> deleteById(ID id)`
+</Info>
+
+## Reactive MySQL Adapter
+
+**Location**: `infrastructure/persistence/mysql/MySqlPlayerRepositoryAdapter.java:20-36`
+
+```java
+@Override
+public Mono<Player> save(Player player) {
+    return repo.findByExternalId(player.id().value())
+            .defaultIfEmpty(new PlayerRow(
+                    null,
+                    player.id().value(),
+                    player.name().value(),
+                    player.wins(),
+                    player.losses()
+            ))
+            .flatMap(existing -> {
+                existing.setName(player.name().value());
+                existing.setWins(player.wins());
+                existing.setLosses(player.losses());
+                return repo.save(existing).map(this::toDomain);
+            });
+}
+```
+
+### Reactive Operators Explained
+
+<AccordionGroup>
+  <Accordion title="defaultIfEmpty()">
+    If the stream is empty (player not found), emit a default value (new PlayerRow).
+    
+    ```java
+    repo.findByExternalId(id)
+        .defaultIfEmpty(newPlayerRow)  // Use this if not found
+    ```
+  </Accordion>
+  
+  <Accordion title="flatMap()">
+    Transform each emitted item into a new Mono/Flux and flatten the result.
+    
+    ```java
+    repo.findById(id)
+        .flatMap(player -> repo.save(updatedPlayer))  // Chain async operations
+    ```
+  </Accordion>
+  
+  <Accordion title="map()">
+    Synchronously transform each emitted item.
+    
+    ```java
+    repo.findById(id)
+        .map(MongoGameMapper::toDomain)  // Convert document to domain model
+    ```
+  </Accordion>
+  
+  <Accordion title="switchIfEmpty()">
+    Switch to an alternative stream if the original is empty.
+    
+    ```java
+    repo.findByName(name)
+        .switchIfEmpty(Mono.error(new NotFoundException()))  // Throw error if not found
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Spring Data R2DBC
+
+**Location**: `infrastructure/persistence/mysql/SpringDataR2dbcPlayerRepository.java:8-18`
+
+```java
+public interface SpringDataR2dbcPlayerRepository 
+        extends ReactiveCrudRepository<PlayerRow, Long> {
+    
+    Mono<PlayerRow> findByName(String name);
+    Mono<PlayerRow> findByExternalId(String externalId);
+
+    @Query("""
+    SELECT *
+    FROM players
+    ORDER BY (wins - losses) DESC, wins DESC, losses ASC, name ASC
+    """)
+    Flux<PlayerRow> findRanking();
+}
+```
+
+<Check>
+R2DBC (Reactive Relational Database Connectivity) provides reactive, non-blocking access to relational databases like MySQL and PostgreSQL.
+</Check>
+
+## Reactive Use Cases
+
+### CreateNewGameUseCase
+
+**Location**: `application/usecase/CreateNewGameUseCase.java:22-40`
+
+```java
+public Mono<CreateGameResult> execute(CreateGameCommand cmd) {
+    final PlayerName name;
+    try {
+        name = new PlayerName(cmd.playerName());
+    } catch (IllegalArgumentException e) {
+        return Mono.error(new InvalidPlayerNameException(e.getMessage()));
+    }
+
+    return playerRepo.findOrCreateByName(name)
+            .flatMap(player -> {
+                Game game = Game.newGame(player.id());
+                return gameRepo.save(game)
+                        .map(saved -> new CreateGameResult(
+                                saved.id().value(),
+                                player.id().value(),
+                                saved.status().name()
+                        ));
+            });
+}
+```
+
+#### Reactive Flow Breakdown
+
+<Steps>
+  <Step title="Validate Input">
+    Create `PlayerName` value object (synchronous validation)
+  </Step>
+  
+  <Step title="Find or Create Player">
+    `playerRepo.findOrCreateByName(name)` returns `Mono<Player>`
+  </Step>
+  
+  <Step title="Create Game (flatMap)">
+    Once player is emitted, create `Game` domain object (synchronous)
+  </Step>
+  
+  <Step title="Save Game">
+    `gameRepo.save(game)` returns `Mono<Game>`
+  </Step>
+  
+  <Step title="Map to Result">
+    Transform `Game` to `CreateGameResult` DTO
+  </Step>
+  
+  <Step title="Return Mono">
+    Return `Mono<CreateGameResult>` to controller
+  </Step>
+</Steps>
+
+<Warning>
+**Common Mistake**: Using `map()` when you need `flatMap()`.
+
+```java
+// Wrong: map returns Mono<Mono<Game>>
+playerRepo.findById(id)
+    .map(player -> gameRepo.save(game));  // ❌ Nested Mono!
+
+// Correct: flatMap flattens Mono<Mono<Game>> to Mono<Game>
+playerRepo.findById(id)
+    .flatMap(player -> gameRepo.save(game));  // ✅ Flat Mono
+```
+</Warning>
+
+### PlayMoveUseCase
+
+**Location**: `application/usecase/PlayMoveUseCase.java:24-59`
+
+```java
+public Mono<GameStateResult> execute(PlayMoveCommand cmd) {
+    MoveAction action = MoveAction.valueOf(cmd.action().toUpperCase());
+
+    return gameRepo.findById(new GameId(cmd.gameId()))
+            .switchIfEmpty(Mono.error(new GameNotFoundException(cmd.gameId())))
+            .map(game -> applyMove(game, action))
+            .flatMap(this::persistAndUpdateStats)
+            .map(mapper::toResultForPlayer);
+}
+
+private Game applyMove(Game game, MoveAction action) {
+    return switch (action) {
+        case HIT -> game.hit();
+        case STAND -> game.stand();
+    };
+}
+
+private Mono<Void> updatePlayerStatsIfFinished(Game game) {
+    if (game.status() == GameStatus.IN_PROGRESS) return Mono.empty();
+
+    return playerRepo.findById(game.playerId())
+            .flatMap(player -> {
+                Player updated = switch (game.status()) {
+                    case PLAYER_WINS -> player.registerWin();
+                    case DEALER_WINS -> player.registerLoss();
+                    case PUSH -> player;
+                    default -> player;
+                };
+                return playerRepo.save(updated).then();
+            });
+}
+
+private Mono<Game> persistAndUpdateStats(Game updated) {
+    return gameRepo.save(updated)
+            .flatMap(saved -> updatePlayerStatsIfFinished(saved).thenReturn(saved));
+}
+```
+
+#### Advanced Reactive Patterns
+
+<Accordion title="then() and thenReturn()">
+  **`then()`**: Ignore the emitted value and complete.
+  
+  ```java
+  playerRepo.save(updated).then()  // Returns Mono<Void>
+  ```
+  
+  **`thenReturn(value)`**: Ignore emitted value and return a specific value.
+  
+  ```java
+  updateStats(game).thenReturn(game)  // Returns Mono<Game>
+  ```
+</Accordion>
+
+<Accordion title="Mono.empty()">
+  Returns a `Mono` that completes without emitting any value.
+  
+  ```java
+  if (game.status() == GameStatus.IN_PROGRESS) 
+      return Mono.empty();  // No stats to update
+  ```
+</Accordion>
+
+<Accordion title="Mono.error()">
+  Returns a `Mono` that immediately signals an error.
+  
+  ```java
+  .switchIfEmpty(Mono.error(new GameNotFoundException(id)))
+  ```
+</Accordion>
+
+## Reactive Controllers
+
+### GameController
+
+**Location**: `infrastructure/web/controller/GameController.java:43-47`
+
+```java
+@PostMapping("/new")
+@ResponseStatus(HttpStatus.CREATED)
+public Mono<CreateGameResult> create(@Valid @RequestBody CreateGameRequest request) {
+    return createNewGame.execute(new CreateGameCommand(request.playerName()));
+}
+```
+
+<Info>
+Spring WebFlux automatically:
+1. Subscribes to the `Mono<CreateGameResult>`
+2. Waits **asynchronously** for the result (non-blocking)
+3. Serializes the result to JSON
+4. Sends HTTP 201 response
+</Info>
+
+### Handling Multiple Results
+
+**Location**: `infrastructure/web/controller/RankingController.java`
+
+```java
+@GetMapping
+public Flux<RankingEntryResult> getRanking() {
+    return viewRanking.execute();
+}
+```
+
+<Tip>
+Returning `Flux<T>` from a controller:
+- Spring streams results to the client as they become available
+- Enables **Server-Sent Events (SSE)** or chunked responses
+- Efficient for large result sets
+</Tip>
+
+## Error Handling
+
+### Reactive Error Propagation
+
+Errors in reactive streams propagate downstream automatically.
+
+```java
+return gameRepo.findById(id)
+    .switchIfEmpty(Mono.error(new GameNotFoundException(id)))  // Error signal
+    .map(game -> game.hit())  // Not executed if error
+    .flatMap(gameRepo::save);  // Not executed if error
+```
+
+### Global Exception Handler
+
+**Location**: `infrastructure/web/error/GlobalExceptionHandler.java`
+
+```java
+@ExceptionHandler(GameNotFoundException.class)
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public Mono<ErrorResponse> handleGameNotFound(GameNotFoundException ex) {
+    return Mono.just(new ErrorResponse(
+        "GAME_NOT_FOUND",
+        ex.getMessage()
+    ));
+}
+
+@ExceptionHandler(InvalidMoveException.class)
+@ResponseStatus(HttpStatus.CONFLICT)
+public Mono<ErrorResponse> handleInvalidMove(InvalidMoveException ex) {
+    return Mono.just(new ErrorResponse(
+        "INVALID_MOVE",
+        ex.getMessage()
+    ));
+}
+```
+
+<Check>
+Exceptions thrown in reactive streams are caught by `@ExceptionHandler` methods, which return `Mono<ErrorResponse>` for consistent error responses.
+</Check>
+
+## Reactive Composition Patterns
+
+### Sequential Operations
+
+Use `flatMap()` to chain dependent operations:
+
+```java
+playerRepo.findById(playerId)
+    .flatMap(player -> gameRepo.save(Game.newGame(player.id())))
+    .flatMap(game -> notifyPlayer(game))  // Wait for each step
+```
+
+### Parallel Operations
+
+Use `Mono.zip()` to run operations in parallel:
+
+```java
+Mono<Player> playerMono = playerRepo.findById(playerId);
+Mono<Game> gameMono = gameRepo.findById(gameId);
+
+Mono.zip(playerMono, gameMono)
+    .map(tuple -> {
+        Player player = tuple.getT1();
+        Game game = tuple.getT2();
+        // Both loaded in parallel!
+        return buildResult(player, game);
+    });
+```
+
+### Conditional Operations
+
+```java
+if (game.status() == GameStatus.IN_PROGRESS) {
+    return Mono.empty();  // Nothing to do
+} else {
+    return updatePlayerStats(game);  // Update stats
+}
+```
+
+## Subscription and Execution
+
+<Warning>
+**Critical Concept**: Reactive streams are **lazy**. Nothing happens until you subscribe!
+
+```java
+// This does NOT execute the query!
+Mono<Game> gameMono = gameRepo.findById(id);
+
+// Subscription triggers execution:
+gameMono.subscribe(
+    game -> System.out.println("Found: " + game),
+    error -> System.err.println("Error: " + error),
+    () -> System.out.println("Complete")
+);
+```
+</Warning>
+
+<Info>
+**Spring WebFlux automatically subscribes** when you return `Mono<T>` or `Flux<T>` from a controller. You don't need to call `.subscribe()` manually.
+</Info>
+
+## Testing Reactive Code
+
+Use **StepVerifier** from `reactor-test`:
+
+```java
+@Test
+void shouldCreateNewGame() {
+    CreateGameCommand cmd = new CreateGameCommand("Alice");
+    
+    StepVerifier.create(useCase.execute(cmd))
+        .assertNext(result -> {
+            assertNotNull(result.gameId());
+            assertNotNull(result.playerId());
+            assertEquals("IN_PROGRESS", result.status());
+        })
+        .verifyComplete();
+}
+
+@Test
+void shouldThrowErrorForInvalidPlayer() {
+    CreateGameCommand cmd = new CreateGameCommand("");  // Invalid name
+    
+    StepVerifier.create(useCase.execute(cmd))
+        .expectError(InvalidPlayerNameException.class)
+        .verify();
+}
+```
+
+## Performance Benefits
+
+### Traditional Blocking Approach
+
+```java
+// Each operation blocks a thread
+Player player = playerRepo.findById(id);        // Blocks thread 1
+Game game = gameRepo.save(Game.newGame(id));    // Blocks thread 1
+notifyPlayer(game);                              // Blocks thread 1
+
+// With 1000 concurrent requests, you need 1000 threads!
+```
+
+### Reactive Non-Blocking Approach
+
+```java
+// Operations are non-blocking
+return playerRepo.findById(id)                  // Thread released
+    .flatMap(p -> gameRepo.save(Game.newGame(p.id())))  // Thread released
+    .flatMap(this::notifyPlayer);               // Thread released
+
+// With 1000 concurrent requests, you might need only 10-20 threads!
+```
+
+<CardGroup cols={2}>
+  <Card title="Thread Pool Size">
+    **Blocking**: 200+ threads  
+    **Reactive**: 10-20 threads
+  </Card>
+  
+  <Card title="Memory Usage">
+    **Blocking**: ~200 MB (thread stacks)  
+    **Reactive**: ~20 MB
+  </Card>
+  
+  <Card title="Concurrent Requests">
+    **Blocking**: Limited by threads  
+    **Reactive**: Thousands easily
+  </Card>
+  
+  <Card title="Latency">
+    **Blocking**: Higher under load  
+    **Reactive**: Consistent
+  </Card>
+</CardGroup>
+
+## Reactive Operators Summary
+
+| Operator | Purpose | Example |
+|----------|---------|----------|
+| **map()** | Synchronous transformation | `.map(game -> toDTO(game))` |
+| **flatMap()** | Async transformation (returns Mono/Flux) | `.flatMap(id -> repo.findById(id))` |
+| **filter()** | Conditionally emit items | `.filter(game -> game.status() == IN_PROGRESS)` |
+| **switchIfEmpty()** | Fallback if empty | `.switchIfEmpty(Mono.error(new NotFoundException()))` |
+| **defaultIfEmpty()** | Default value if empty | `.defaultIfEmpty(newPlayer)` |
+| **then()** | Ignore value, signal completion | `.then(Mono.just("done"))` |
+| **thenReturn()** | Ignore value, return new value | `.thenReturn(savedGame)` |
+| **zip()** | Combine multiple Monos | `Mono.zip(mono1, mono2)` |
+| **Mono.error()** | Signal error | `Mono.error(new Exception())` |
+| **Mono.empty()** | Complete without value | `Mono.empty()` |
+
+## Best Practices
+
+<AccordionGroup>
+  <Accordion title="Use flatMap for Async Operations">
+    When the transformation returns `Mono<T>` or `Flux<T>`, use `flatMap()`, not `map()`.
+    
+    ```java
+    // Right
+    .flatMap(id -> repo.findById(id))
+    
+    // Wrong
+    .map(id -> repo.findById(id))  // Returns Mono<Mono<Game>>!
+    ```
+  </Accordion>
+  
+  <Accordion title="Handle Empty Streams">
+    Always consider what happens if a stream is empty.
+    
+    ```java
+    repo.findById(id)
+        .switchIfEmpty(Mono.error(new NotFoundException()))  // Explicit handling
+    ```
+  </Accordion>
+  
+  <Accordion title="Don't Block in Reactive Code">
+    Never call `.block()` in reactive pipelines!
+    
+    ```java
+    // Never do this!
+    Game game = gameRepo.findById(id).block();  // ❌ Defeats reactive purpose
+    ```
+  </Accordion>
+  
+  <Accordion title="Test with StepVerifier">
+    Use StepVerifier to test reactive streams thoroughly.
+  </Accordion>
+</AccordionGroup>
+
+## Summary
+
+The Blackjack API achieves high scalability through:
+
+1. **Reactive repositories** returning `Mono<T>` and `Flux<T>`
+2. **Non-blocking database drivers** (R2DBC for MySQL, Reactive MongoDB)
+3. **Reactive use cases** composing operations with `flatMap()`, `map()`, etc.
+4. **Reactive controllers** returning reactive types to Spring WebFlux
+5. **Efficient resource usage** with small thread pools handling high concurrency
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Architecture Overview" href="/architecture/overview" icon="sitemap">
+    See how reactive programming fits into the overall architecture
+  </Card>
+  
+  <Card title="API Reference" href="/api/overview" icon="book">
+    Explore reactive API endpoints
+  </Card>
+</CardGroup>

@@ -1,0 +1,269 @@
+---
+title: 'Play Move'
+api: 'POST /game/{id}/play'
+description: 'Make a move in an active Blackjack game'
+---
+
+## Request
+
+Plays a move (HIT or STAND) in an existing game and returns the updated game state. If the game ends as a result of this move, player ranking statistics are automatically updated.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier of the game
+</ParamField>
+
+### Body Parameters
+
+<ParamField body="action" type="string" required>
+  The move to play. Must be one of:
+  - `HIT` - Request another card
+  - `STAND` - Keep current hand and end turn
+</ParamField>
+
+### Request Example
+
+```json
+{
+  "action": "HIT"
+}
+```
+
+### cURL Examples
+
+**Hit:**
+```bash
+curl -X POST http://localhost:8080/game/550e8400-e29b-41d4-a716-446655440000/play \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "HIT"
+  }'
+```
+
+**Stand:**
+```bash
+curl -X POST http://localhost:8080/game/550e8400-e29b-41d4-a716-446655440000/play \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "STAND"
+  }'
+```
+
+## Response
+
+Returns the updated game state after the move is applied.
+
+<ResponseField name="gameId" type="string">
+  Unique identifier for the game
+</ResponseField>
+
+<ResponseField name="playerId" type="string">
+  Unique identifier for the player
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Updated game status. Possible values:
+  - `IN_PROGRESS` - Game continues
+  - `PLAYER_WIN` - Player won
+  - `DEALER_WIN` - Dealer won
+  - `TIE` - Game ended in a tie
+</ResponseField>
+
+<ResponseField name="playerScore" type="integer">
+  Updated score of the player's hand
+</ResponseField>
+
+<ResponseField name="dealerScore" type="integer">
+  Updated score of the dealer's hand
+</ResponseField>
+
+<ResponseField name="playerCards" type="array">
+  Updated array of player's cards
+  <Expandable title="Card Object">
+    <ResponseField name="rank" type="string">
+      Card rank (e.g., ACE, TWO, THREE, ..., JACK, QUEEN, KING)
+    </ResponseField>
+    <ResponseField name="suit" type="string">
+      Card suit (HEARTS, DIAMONDS, CLUBS, SPADES)
+    </ResponseField>
+    <ResponseField name="hidden" type="boolean">
+      Whether the card is hidden (always `false` for player cards)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="dealerCards" type="array">
+  Updated array of dealer's cards
+  <Expandable title="Card Object">
+    <ResponseField name="rank" type="string">
+      Card rank (null if hidden)
+    </ResponseField>
+    <ResponseField name="suit" type="string">
+      Card suit (null if hidden)
+    </ResponseField>
+    <ResponseField name="hidden" type="boolean">
+      Whether the card is hidden
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example (After HIT - Still In Progress)
+
+```json
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "playerId": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "IN_PROGRESS",
+  "playerScore": 18,
+  "dealerScore": 10,
+  "playerCards": [
+    {
+      "rank": "NINE",
+      "suit": "HEARTS",
+      "hidden": false
+    },
+    {
+      "rank": "SEVEN",
+      "suit": "DIAMONDS",
+      "hidden": false
+    },
+    {
+      "rank": "TWO",
+      "suit": "CLUBS",
+      "hidden": false
+    }
+  ],
+  "dealerCards": [
+    {
+      "rank": "TEN",
+      "suit": "CLUBS",
+      "hidden": false
+    },
+    {
+      "rank": null,
+      "suit": null,
+      "hidden": true
+    }
+  ]
+}
+```
+
+### Response Example (After STAND - Game Ends)
+
+```json
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "playerId": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "PLAYER_WIN",
+  "playerScore": 19,
+  "dealerScore": 17,
+  "playerCards": [
+    {
+      "rank": "KING",
+      "suit": "HEARTS",
+      "hidden": false
+    },
+    {
+      "rank": "NINE",
+      "suit": "DIAMONDS",
+      "hidden": false
+    }
+  ],
+  "dealerCards": [
+    {
+      "rank": "TEN",
+      "suit": "CLUBS",
+      "hidden": false
+    },
+    {
+      "rank": "SEVEN",
+      "suit": "SPADES",
+      "hidden": false
+    }
+  ]
+}
+```
+
+### Response Example (Player Busts)
+
+```json
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "playerId": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "DEALER_WIN",
+  "playerScore": 23,
+  "dealerScore": 10,
+  "playerCards": [
+    {
+      "rank": "KING",
+      "suit": "HEARTS",
+      "hidden": false
+    },
+    {
+      "rank": "NINE",
+      "suit": "DIAMONDS",
+      "hidden": false
+    },
+    {
+      "rank": "FOUR",
+      "suit": "CLUBS",
+      "hidden": false
+    }
+  ],
+  "dealerCards": [
+    {
+      "rank": "TEN",
+      "suit": "CLUBS",
+      "hidden": false
+    },
+    {
+      "rank": "ACE",
+      "suit": "SPADES",
+      "hidden": false
+    }
+  ]
+}
+```
+
+## Status Codes
+
+<ResponseField name="200" type="OK">
+  Move successfully applied and game state returned
+</ResponseField>
+
+<ResponseField name="400" type="Bad Request">
+  Validation error - action is missing or invalid
+</ResponseField>
+
+<ResponseField name="404" type="Not Found">
+  Game with the specified ID does not exist
+</ResponseField>
+
+<ResponseField name="409" type="Conflict">
+  Invalid move - game is not in progress (already finished)
+</ResponseField>
+
+## Game Logic
+
+### HIT Action
+- Adds one card to the player's hand
+- If player's score exceeds 21, player busts and dealer wins
+- If player's score is 21 or less, game continues and player can make another move
+
+### STAND Action
+- Player keeps current hand
+- Dealer reveals hidden card and plays according to house rules
+- Dealer must hit until reaching 17 or higher
+- Game ends with winner determination
+
+### Winning Conditions
+- **Player Win**: Player's score is higher than dealer's without exceeding 21, or dealer busts
+- **Dealer Win**: Dealer's score is higher than player's without exceeding 21, or player busts
+- **Tie**: Both player and dealer have the same score
+
+## Notes
+
+- Player ranking statistics are automatically updated when a game ends
+- Once a game ends, no further moves can be played on that game
+- All dealer cards are revealed once the game ends

@@ -1,0 +1,390 @@
+---
+title: 'Contributing'
+description: 'Development workflow and guidelines for contributing to the Blackjack API'
+---
+
+## Overview
+
+Welcome to the Blackjack API project! This guide will help you understand the development workflow, coding standards, and best practices for contributing to this project.
+
+## Prerequisites
+
+Before you begin, ensure you have the following installed:
+
+- **Java 21** or higher
+- **Maven 3.8+** (or use the included `./mvnw` wrapper)
+- **Docker & Docker Compose** (for local database setup)
+- **Git** for version control
+- **IDE** (IntelliJ IDEA recommended)
+
+## Development Setup
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/ccasro/5.01-Advanced-Spring-Framework.git
+cd 5.01-Advanced-Spring-Framework
+```
+
+### 2. Start Local Databases
+
+The project requires MongoDB and MySQL. Use Docker Compose to start both:
+
+```bash
+docker compose up -d
+```
+
+This will start:
+- **MongoDB** on `localhost:27017`
+- **MySQL** on `localhost:3306`
+
+### 3. Run the Application
+
+Start the Spring Boot application:
+
+```bash
+./mvnw spring-boot:run
+```
+
+The API will be available at `http://localhost:8080`
+
+### 4. Verify Setup
+
+Access the Swagger UI to verify the setup:
+
+```
+http://localhost:8080/swagger-ui.html
+```
+
+## Project Structure
+
+The project follows **Hexagonal Architecture (Ports & Adapters)** with clear separation of concerns:
+
+```
+src/main/java/cat/itacademy/s05/t01/blackjack_api/
+├── domain/                    # Core business logic
+│   ├── model/                # Domain entities and value objects
+│   ├── port/                 # Repository and service interfaces
+│   ├── service/              # Domain services
+│   └── exception/            # Domain exceptions
+├── application/               # Use cases and application logic
+│   ├── usecase/              # Application use cases
+│   ├── dto/                  # Application DTOs
+│   └── mapper/               # Application mappers
+└── infrastructure/            # External adapters
+    ├── web/                  # REST controllers
+    │   ├── controller/       # Controller classes
+    │   ├── dto/              # Web request/response DTOs
+    │   └── error/            # Global exception handling
+    ├── persistence/          # Database adapters
+    │   ├── mongo/            # MongoDB repositories
+    │   └── mysql/            # MySQL repositories (R2DBC)
+    └── config/               # Spring configuration
+```
+
+## Architecture Principles
+
+<CardGroup cols={2}>
+  <Card title="Domain Layer" icon="cube">
+    - Pure business logic
+    - No framework dependencies
+    - Defines ports (interfaces)
+    - Contains aggregates and value objects
+  </Card>
+  <Card title="Application Layer" icon="gears">
+    - Orchestrates use cases
+    - Coordinates domain objects
+    - Transaction boundaries
+    - Uses domain ports
+  </Card>
+  <Card title="Infrastructure Layer" icon="server">
+    - Implements domain ports
+    - Handles HTTP, database, external services
+    - Framework-specific code
+    - Configuration
+  </Card>
+  <Card title="Reactive Programming" icon="bolt">
+    - Uses Spring WebFlux
+    - Reactive MongoDB and R2DBC
+    - Non-blocking operations
+    - Returns Mono/Flux types
+  </Card>
+</CardGroup>
+
+## Coding Standards
+
+### Java Style
+
+- **Java 21** language features are encouraged
+- Use **Lombok** for reducing boilerplate (`@Data`, `@Builder`, etc.)
+- Follow standard Java naming conventions
+- Keep methods small and focused (Single Responsibility)
+- Prefer immutability where possible
+
+### Domain-Driven Design
+
+<AccordionGroup>
+  <Accordion title="Aggregates">
+    - `Game` and `Player` are the main aggregates
+    - Aggregates enforce business invariants
+    - Use aggregate roots for external access
+  </Accordion>
+
+  <Accordion title="Value Objects">
+    - `PlayerId`, `GameId`, `PlayerName`, `Card`, `Hand`, etc.
+    - Immutable and validated on creation
+    - Represent domain concepts
+  </Accordion>
+
+  <Accordion title="Repository Ports">
+    - Defined in `domain/port/`
+    - Implemented in `infrastructure/persistence/`
+    - Return reactive types (`Mono`, `Flux`)
+  </Accordion>
+
+  <Accordion title="Use Cases">
+    - One class per use case
+    - Clear `execute()` method
+    - Orchestrate domain logic
+  </Accordion>
+</AccordionGroup>
+
+### Reactive Patterns
+
+All asynchronous operations use **Project Reactor**:
+
+```java
+// Return Mono for single results
+public Mono<GameStateResult> execute(String gameId) {
+    return gameRepository.findById(gameId)
+        .map(GameStateMapper::toResult);
+}
+
+// Return Flux for multiple results
+public Flux<PlayerRankingDto> execute() {
+    return playerRepository.findAllByOrderByScoreDesc();
+}
+```
+
+### Exception Handling
+
+- **Domain exceptions** (`GameNotFoundException`, `InvalidMoveException`, etc.) in `domain/exception/`
+- **Global exception handler** in `infrastructure/web/error/GlobalExceptionHandler`
+- Map domain exceptions to appropriate HTTP status codes
+
+## Development Workflow
+
+### Branch Strategy
+
+Follow a feature branch workflow:
+
+1. **main** - Production-ready code
+2. **feature/** - New features (`feature/add-multiplayer`)
+3. **fix/** - Bug fixes (`fix/dealer-bust-calculation`)
+4. **refactor/** - Code refactoring (`refactor/simplify-game-logic`)
+5. **test/** - Test improvements (`test/add-ranking-tests`)
+6. **docs/** - Documentation updates (`docs/update-api-specs`)
+
+### Creating a Feature
+
+1. Create a new branch from `main`:
+
+```bash
+git checkout main
+git pull origin main
+git checkout -b feature/your-feature-name
+```
+
+2. Make your changes following the coding standards
+
+3. Write tests for your changes (see [Testing Guide](/development/testing))
+
+4. Run tests locally:
+
+```bash
+./mvnw test
+```
+
+5. Commit your changes using conventional commits
+
+## Commit Conventions
+
+Follow **Conventional Commits** specification:
+
+### Commit Format
+
+```
+<type>: <description>
+
+[optional body]
+
+[optional footer]
+```
+
+### Commit Types
+
+| Type | Description | Example |
+|------|-------------|---------|
+| `feat` | New feature | `feat: add multiplayer support` |
+| `fix` | Bug fix | `fix: correct dealer bust detection` |
+| `refactor` | Code refactoring | `refactor: simplify Hand calculation` |
+| `test` | Add or update tests | `test: add integration tests for ranking` |
+| `docs` | Documentation changes | `docs: update API documentation` |
+| `style` | Code style changes | `style: format code with prettier` |
+| `perf` | Performance improvements | `perf: optimize card shuffling algorithm` |
+| `chore` | Maintenance tasks | `chore: update dependencies` |
+
+### Commit Examples
+
+```bash
+# Good commits
+git commit -m "feat: add player statistics endpoint"
+git commit -m "fix: prevent moves on finished games"
+git commit -m "refactor: extract deck shuffling to domain service"
+git commit -m "test: add unit tests for Hand value object"
+
+# Bad commits (avoid these)
+git commit -m "update"
+git commit -m "fixes"
+git commit -m "changes to game logic"
+```
+
+### Commit Best Practices
+
+- Keep commits **small and focused** on a single change
+- Write **clear and descriptive** commit messages
+- Use present tense ("add" not "added")
+- Reference issue numbers if applicable: `fix: correct scoring (#42)`
+- Do **not commit**:
+  - Secrets or credentials
+  - Compiled files (`.class`, `target/`)
+  - IDE-specific files (use `.gitignore`)
+  - Large binary files
+
+## Testing Requirements
+
+All contributions must include appropriate tests:
+
+- ✅ **Domain changes** require domain unit tests
+- ✅ **Use case changes** require application tests with mocked repositories
+- ✅ **Controller changes** require WebTestClient integration tests
+- ✅ All tests must pass before submitting a pull request
+
+Run tests before committing:
+
+```bash
+./mvnw test
+```
+
+See the [Testing Guide](/development/testing) for detailed testing guidelines.
+
+## Pull Request Process
+
+### 1. Prepare Your Branch
+
+Ensure your branch is up to date:
+
+```bash
+git checkout main
+git pull origin main
+git checkout your-branch
+git rebase main
+```
+
+### 2. Create Pull Request
+
+- Push your branch to GitHub
+- Create a pull request against `main`
+- Use a descriptive PR title (following conventional commit format)
+- Provide a clear description of changes
+
+### PR Template
+
+```markdown
+## Summary
+Brief description of what this PR does
+
+## Changes
+- List of changes made
+- New features or fixes
+
+## Testing
+- Describe how you tested the changes
+- List any new tests added
+
+## Related Issues
+Closes #issue-number (if applicable)
+```
+
+### 3. Code Review
+
+- Address reviewer feedback
+- Keep the PR focused and small when possible
+- Use `git commit --fixup` for review changes if appropriate
+
+### 4. Merge
+
+Once approved:
+- Ensure all tests pass
+- Squash commits if needed
+- Merge to `main`
+
+## Database Migrations
+
+MySQL schema changes use **Flyway**:
+
+1. Create a new migration file in `src/main/resources/db/migration/`
+2. Follow naming convention: `V{version}__{description}.sql`
+   - Example: `V2__add_player_statistics.sql`
+3. Test migration locally:
+
+```bash
+./mvnw flyway:migrate
+```
+
+## API Documentation
+
+- Keep **Swagger/OpenAPI** annotations up to date
+- Document all REST endpoints with `@Operation`, `@ApiResponse`
+- Test documentation at `http://localhost:8080/swagger-ui.html`
+
+## Code Review Guidelines
+
+When reviewing code:
+
+<Check>Check for adherence to hexagonal architecture</Check>
+<Check>Verify domain logic is in the domain layer</Check>
+<Check>Ensure tests cover the changes</Check>
+<Check>Look for proper error handling</Check>
+<Check>Verify reactive patterns are used correctly</Check>
+<Check>Check commit messages follow conventions</Check>
+
+## Getting Help
+
+If you need help:
+
+- Review existing code for patterns and examples
+- Check the [Architecture Overview](/architecture/overview)
+- Consult the [API Reference](/api/overview)
+- Open a discussion on GitHub
+
+## Additional Resources
+
+<CardGroup cols={2}>
+  <Card title="Testing Guide" icon="flask" href="/development/testing">
+    Comprehensive testing strategy and examples
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/architecture/overview">
+    Understand the hexagonal architecture
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Complete API documentation
+  </Card>
+  <Card title="GitHub Repository" icon="github" href="https://github.com/ccasro/5.01-Advanced-Spring-Framework">
+    View source code and issues
+  </Card>
+</CardGroup>
+
+## License
+
+By contributing, you agree that your contributions will be licensed under the same license as the project.

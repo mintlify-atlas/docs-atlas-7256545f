@@ -1,0 +1,109 @@
+---
+title: "Introduction"
+description: "Reactive REST API for Blackjack game built with Spring Boot WebFlux, MongoDB, and MySQL"
+---
+
+## Welcome to Blackjack API
+
+Blackjack API is a production-ready reactive REST API that implements a complete Blackjack card game. Built with **Spring Boot WebFlux**, it demonstrates advanced architectural patterns including **Hexagonal Architecture** and **Domain-Driven Design** while leveraging dual-database persistence with MongoDB and MySQL.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Get up and running with your first game in under 5 minutes
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore all available endpoints and data models
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture/overview">
+    Learn about the hexagonal architecture and DDD principles
+  </Card>
+  <Card title="Deploy with Docker" icon="docker" href="/deployment/docker">
+    Deploy the application using Docker and Docker Compose
+  </Card>
+</CardGroup>
+
+## Key Features
+
+<CardGroup cols={2}>
+  <Card title="Reactive Programming" icon="bolt">
+    Built with Spring WebFlux for non-blocking, reactive request handling with high throughput and scalability
+  </Card>
+  <Card title="Hexagonal Architecture" icon="hexagon">
+    Clean separation between domain logic and infrastructure using ports and adapters pattern
+  </Card>
+  <Card title="Dual Database Persistence" icon="database">
+    MongoDB for game state management and MySQL for player statistics and rankings
+  </Card>
+  <Card title="Domain-Driven Design" icon="cube">
+    Rich domain models with encapsulated business logic and clear aggregate boundaries
+  </Card>
+  <Card title="Complete Game Logic" icon="spade">
+    Full Blackjack implementation with HIT, STAND, bust detection, and blackjack scoring
+  </Card>
+  <Card title="Player Rankings" icon="trophy">
+    Persistent player statistics tracking wins, losses, and competitive rankings
+  </Card>
+  <Card title="OpenAPI Documentation" icon="book">
+    Interactive Swagger UI for exploring and testing API endpoints
+  </Card>
+  <Card title="Production Ready" icon="check">
+    Comprehensive test coverage, Docker support, and cloud deployment configuration
+  </Card>
+</CardGroup>
+
+## Quick Example
+
+Create a new game and play your first move:
+
+<CodeGroup>
+
+```bash Create Game
+curl -X POST http://localhost:8080/game/new \
+  -H "Content-Type: application/json" \
+  -d '{"playerName": "Alice"}'
+```
+
+```bash Play Move
+curl -X POST http://localhost:8080/game/{gameId}/play \
+  -H "Content-Type: application/json" \
+  -d '{"action": "HIT"}'
+```
+
+```bash Get Game State
+curl http://localhost:8080/game/{gameId}
+```
+
+</CodeGroup>
+
+## Technology Stack
+
+- **Java 21** - Modern Java with latest language features
+- **Spring Boot 3.5** - Enterprise-grade application framework
+- **Spring WebFlux** - Reactive web framework for non-blocking I/O
+- **MongoDB** - Document database for game state persistence
+- **MySQL with R2DBC** - Reactive relational database for player data
+- **Flyway** - Database migration management
+- **OpenAPI 3** - API documentation and specification
+- **Docker** - Containerization for deployment
+
+## What You'll Learn
+
+This documentation will guide you through:
+
+1. **Getting Started** - Installation, configuration, and running your first game
+2. **Architecture** - Understanding hexagonal architecture, DDD, and reactive patterns
+3. **Game Operations** - Creating games, playing moves, and managing game state
+4. **Player Management** - Handling player data and viewing rankings
+5. **Database Configuration** - Setting up MongoDB and MySQL persistence layers
+6. **Deployment** - Deploying with Docker, Docker Compose, and cloud platforms
+7. **API Reference** - Complete endpoint documentation with request/response schemas
+
+<Note>
+This project serves as both a functional Blackjack game API and a reference implementation for reactive Spring Boot applications using hexagonal architecture.
+</Note>
+
+## Ready to Start?
+
+<Card title="Jump into the Quickstart" icon="play" href="/quickstart">
+  Follow our step-by-step guide to create and play your first Blackjack game
+</Card>

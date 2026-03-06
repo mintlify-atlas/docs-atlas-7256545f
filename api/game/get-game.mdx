@@ -1,0 +1,167 @@
+---
+title: 'Get Game'
+api: 'GET /game/{id}'
+description: 'Retrieve the current state of a Blackjack game'
+---
+
+## Request
+
+Returns the current state of a Blackjack game, including player and dealer cards, scores, and game status. Note that dealer cards may be partially hidden while the game is in progress.
+
+### Path Parameters
+
+<ParamField path="id" type="string" required>
+  The unique identifier of the game to retrieve
+</ParamField>
+
+### cURL Example
+
+```bash
+curl http://localhost:8080/game/550e8400-e29b-41d4-a716-446655440000
+```
+
+## Response
+
+Returns the complete game state including cards and scores.
+
+<ResponseField name="gameId" type="string">
+  Unique identifier for the game
+</ResponseField>
+
+<ResponseField name="playerId" type="string">
+  Unique identifier for the player
+</ResponseField>
+
+<ResponseField name="status" type="string">
+  Current status of the game. Possible values:
+  - `IN_PROGRESS` - Game is active
+  - `PLAYER_WIN` - Player won
+  - `DEALER_WIN` - Dealer won
+  - `TIE` - Game ended in a tie
+</ResponseField>
+
+<ResponseField name="playerScore" type="integer">
+  Current score of the player's hand
+</ResponseField>
+
+<ResponseField name="dealerScore" type="integer">
+  Current score of the dealer's hand (may be partial if cards are hidden)
+</ResponseField>
+
+<ResponseField name="playerCards" type="array">
+  Array of card objects representing the player's hand
+  <Expandable title="Card Object">
+    <ResponseField name="rank" type="string">
+      Card rank (e.g., ACE, TWO, THREE, ..., JACK, QUEEN, KING)
+    </ResponseField>
+    <ResponseField name="suit" type="string">
+      Card suit (HEARTS, DIAMONDS, CLUBS, SPADES)
+    </ResponseField>
+    <ResponseField name="hidden" type="boolean">
+      Whether the card is hidden (always `false` for player cards)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="dealerCards" type="array">
+  Array of card objects representing the dealer's hand. Some cards may be hidden during active gameplay.
+  <Expandable title="Card Object">
+    <ResponseField name="rank" type="string">
+      Card rank (null if hidden)
+    </ResponseField>
+    <ResponseField name="suit" type="string">
+      Card suit (null if hidden)
+    </ResponseField>
+    <ResponseField name="hidden" type="boolean">
+      Whether the card is hidden (`true` for face-down dealer cards)
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Response Example (Game in Progress)
+
+```json
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "playerId": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "IN_PROGRESS",
+  "playerScore": 19,
+  "dealerScore": 10,
+  "playerCards": [
+    {
+      "rank": "KING",
+      "suit": "HEARTS",
+      "hidden": false
+    },
+    {
+      "rank": "NINE",
+      "suit": "DIAMONDS",
+      "hidden": false
+    }
+  ],
+  "dealerCards": [
+    {
+      "rank": "TEN",
+      "suit": "CLUBS",
+      "hidden": false
+    },
+    {
+      "rank": null,
+      "suit": null,
+      "hidden": true
+    }
+  ]
+}
+```
+
+### Response Example (Game Completed)
+
+```json
+{
+  "gameId": "550e8400-e29b-41d4-a716-446655440000",
+  "playerId": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "PLAYER_WIN",
+  "playerScore": 20,
+  "dealerScore": 19,
+  "playerCards": [
+    {
+      "rank": "KING",
+      "suit": "HEARTS",
+      "hidden": false
+    },
+    {
+      "rank": "QUEEN",
+      "suit": "DIAMONDS",
+      "hidden": false
+    }
+  ],
+  "dealerCards": [
+    {
+      "rank": "TEN",
+      "suit": "CLUBS",
+      "hidden": false
+    },
+    {
+      "rank": "NINE",
+      "suit": "SPADES",
+      "hidden": false
+    }
+  ]
+}
+```
+
+## Status Codes
+
+<ResponseField name="200" type="OK">
+  Game state successfully retrieved
+</ResponseField>
+
+<ResponseField name="404" type="Not Found">
+  Game with the specified ID does not exist
+</ResponseField>
+
+## Notes
+
+- Dealer cards remain partially hidden (one face-down card) while the game is `IN_PROGRESS`
+- Once the game ends, all dealer cards are revealed
+- The dealer's score reflects only visible cards during active gameplay
