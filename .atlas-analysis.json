@@ -1,0 +1,126 @@
+{
+  "projectType": "api-service",
+  "projectName": "Blackjack API",
+  "projectDescription": "Reactive REST API for Blackjack game built with Spring Boot WebFlux, MongoDB, and MySQL",
+  "theme": "aspen",
+  "primaryColor": "#10b981",
+  "lightColor": "#34d399",
+  "darkColor": "#059669",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "pages": [
+              "architecture/overview",
+              "architecture/hexagonal-architecture",
+              "architecture/domain-driven-design",
+              "architecture/reactive-programming"
+            ]
+          },
+          {
+            "group": "Game Operations",
+            "pages": [
+              "game/creating-games",
+              "game/playing-moves",
+              "game/game-state",
+              "game/deleting-games"
+            ]
+          },
+          {
+            "group": "Player Management",
+            "pages": [
+              "player/player-overview",
+              "player/changing-names",
+              "player/rankings"
+            ]
+          },
+          {
+            "group": "Database",
+            "pages": [
+              "database/mongodb-configuration",
+              "database/mysql-configuration",
+              "database/migrations"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/docker",
+              "deployment/docker-compose",
+              "deployment/cloud-deployment"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "development/testing",
+              "development/contributing"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/overview",
+              "api/game/create-game",
+              "api/game/get-game",
+              "api/game/play-move",
+              "api/game/delete-game",
+              "api/player/change-name",
+              "api/ranking/get-ranking"
+            ]
+          },
+          {
+            "group": "Domain Models",
+            "pages": [
+              "api/models/game",
+              "api/models/player",
+              "api/models/card",
+              "api/models/hand"
+            ]
+          },
+          {
+            "group": "Error Handling",
+            "pages": [
+              "api/errors/overview",
+              "api/errors/error-codes"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Reactive REST API with Spring WebFlux",
+    "Hexagonal Architecture with DDD",
+    "Dual database persistence (MongoDB + MySQL)",
+    "Complete Blackjack game logic",
+    "Player ranking system",
+    "OpenAPI/Swagger documentation",
+    "Docker containerization",
+    "Comprehensive testing suite"
+  ],
+  "publicApiSurface": [
+    "POST /game/new - Create new game",
+    "GET /game/{id} - Get game state",
+    "POST /game/{id}/play - Play move (HIT/STAND)",
+    "DELETE /game/{id}/delete - Delete game",
+    "PUT /player/{playerId} - Change player name",
+    "GET /ranking - View player rankings"
+  ]
+}
